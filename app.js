@@ -286,10 +286,10 @@
     const nonIuran = ym => sum(S.d.transaksi.filter(t => t.tipe === 'pemasukan' && (t.bulan || t.tanggal.slice(0, 7)) === ym), t => t.nilai);
     // Bulan yang belum berjalan (khusus admin): berdasarkan bulan pembebanan
     const futureRow = ym => {
-      const masuk = iuranUntuk(ym) + nonIuran(ym);
+      const iuran = iuranUntuk(ym), non = nonIuran(ym), masuk = iuran + non;
       const keluar = sum(S.d.transaksi.filter(t => t.tipe === 'pengeluaran' && t.bulan === ym), t => t.nilai);
       const hutang = sum(S.d.hutang_mitra.filter(h => h.bulan === ym), h => Number(h.nominal));
-      if (masuk || keluar || hutang) rows.push({ ym, future: true, masuk, keluar, selisih: masuk - keluar, saldo: null, hutang });
+      if (masuk || keluar || hutang) rows.push({ ym, future: true, iuran, non, masuk, keluar, selisih: masuk - keluar, saldo: null, hutang });
     };
     if (y > nowY) {
       if (!isAdmin()) return rows;
@@ -303,7 +303,10 @@
         // Ditambah iuran untuk bulan ini yang baru diinput di aplikasi setelah migrasi (sheet lama tidak memuatnya)
         const tambahan = iuranSetelahMigrasi(ym);
         const selisihSheet = m.selisih != null ? m.selisih : m.masuk - m.keluar;
-        rows.push({ ym, sheet: true, masuk: m.masuk + tambahan, keluar: m.keluar, selisih: selisihSheet + tambahan, saldo: m.saldo, tambahan });
+        // Sheet lama hanya punya total pemasukan. Non-iuran = transaksi "Pemasukan lain" hasil migrasi untuk bulan itu;
+        // iuran = total sheet dikurangi non-iuran, sehingga jumlah keduanya tetap sama dengan angka sheet.
+        const masuk = m.masuk + tambahan, non = nonIuran(ym);
+        rows.push({ ym, sheet: true, iuran: masuk - non, non, masuk, keluar: m.keluar, selisih: selisihSheet + tambahan, saldo: m.saldo, tambahan });
         return;
       }
       const iuran = iuranUntuk(ym), non = nonIuran(ym);
@@ -348,18 +351,19 @@
       <div class="panel"><h3>Pemasukan vs pengeluaran ${y}</h3><div class="chart-box"><canvas id="chart"></canvas></div></div>
       <div class="mlist">${shown.slice().reverse().map(r => `<div class="mitem">
           <div class="mhead"><b>${fmtBulan(r.ym)}${r.future ? ' <span class="badge warn">belum berjalan</span>' : ''}</b><span class="${r.selisih < 0 ? 'neg' : 'pos'}">${r.selisih > 0 ? '+' : ''}${rp2(r.selisih)}</span></div>
-          <div class="mrow"><span>Pemasukan</span><span>${rp2(r.masuk)}</span></div>
+          <div class="mrow"><span>Pemasukan iuran</span><span>${rp2(r.iuran)}</span></div>
+          <div class="mrow"><span>Pemasukan non-iuran</span><span>${rp2(r.non)}</span></div>
           <div class="mrow"><span>Pengeluaran</span><span>${rp2(r.keluar)}</span></div>
           </div>`).join('') || '<div class="empty">Belum ada data</div>'}</div>
       <div class="table-wrap desk-only"><table>
-        <thead><tr><th>Bulan</th><th class="num">Pemasukan</th><th class="num">Pengeluaran</th><th class="num">Selisih</th></tr></thead>
-        <tbody>${shown.slice().reverse().map(r => `<tr class="${r.future ? 'future-row' : ''}"><td>${fmtBulan(r.ym)}${r.future ? ' <span class="badge warn">belum berjalan</span>' : ''}</td><td class="num">${rp2(r.masuk)}</td>
-          <td class="num">${rp2(r.keluar)}</td><td class="num ${r.selisih < 0 ? 'neg' : 'pos'}">${rp2(r.selisih)}</td></tr>`).join('') || '<tr><td colspan="4" class="empty">Belum ada data</td></tr>'}</tbody>
-        <tfoot><tr class="total"><td>${mixed ? 'Total s.d. ' + fmtBulan(curYM()) : 'Total'}</td><td class="num">${rp2(sum(tot, r => r.masuk))}</td>
+        <thead><tr><th>Bulan</th><th class="num">Pemasukan iuran</th><th class="num">Pemasukan non-iuran</th><th class="num">Pengeluaran</th><th class="num">Selisih</th></tr></thead>
+        <tbody>${shown.slice().reverse().map(r => `<tr class="${r.future ? 'future-row' : ''}"><td>${fmtBulan(r.ym)}${r.future ? ' <span class="badge warn">belum berjalan</span>' : ''}</td><td class="num">${rp2(r.iuran)}</td><td class="num">${rp2(r.non)}</td>
+          <td class="num">${rp2(r.keluar)}</td><td class="num ${r.selisih < 0 ? 'neg' : 'pos'}">${rp2(r.selisih)}</td></tr>`).join('') || '<tr><td colspan="5" class="empty">Belum ada data</td></tr>'}</tbody>
+        <tfoot><tr class="total"><td>${mixed ? 'Total s.d. ' + fmtBulan(curYM()) : 'Total'}</td><td class="num">${rp2(sum(tot, r => r.iuran))}</td><td class="num">${rp2(sum(tot, r => r.non))}</td>
           <td class="num">${rp2(sum(tot, r => r.keluar))}</td><td class="num">${rp2(sum(tot, r => r.selisih))}</td></tr></tfoot>
       </table></div>
       ${shown.some(r => r.future) ? `<p class="hint" style="margin-top:8px">${mixed ? `Bulan bertanda "belum berjalan" (${shown.filter(r => r.future).map(r => BULAN[+r.ym.slice(5) - 1]).join(', ')}) adalah perkiraan dan tidak masuk total.` : `Tahun ${y} belum berjalan.`} Pemasukan = iuran yang sudah dibayar dimuka untuk bulan tersebut; pengeluaran = yang dibebankan ke bulan tersebut. Cicilan hutang mitra yang akan dipotong: ${shown.filter(r => r.hutang).map(r => `${BLN[+r.ym.slice(5) - 1]} ${rp(r.hutang)}`).join(', ') || 'tidak ada'}. Hanya terlihat oleh admin.</p>` : ''}
-      ${shown.some(r => r.sheet) ? `<p class="hint" style="margin-top:8px">Angka s.d. ${fmtBulan(ringkasanSheet().cutoff > '2026-09' ? '2026-09' : ringkasanSheet().cutoff)} diambil dari Ringkasan Google Sheet lama. Mulai Oktober 2026, pemasukan iuran dicatat di bulan iurannya (bukan tanggal bayar) dan pengeluaran di bulan pembebanannya.</p>` : ''}
+      ${shown.some(r => r.sheet) ? `<p class="hint" style="margin-top:8px">Angka s.d. ${fmtBulan(ringkasanSheet().cutoff > '2026-09' ? '2026-09' : ringkasanSheet().cutoff)} diambil dari Ringkasan Google Sheet lama. Sheet lama hanya mencatat total pemasukan, jadi untuk bulan-bulan itu pemasukan non-iuran diambil dari transaksi "Pemasukan lain" hasil migrasi dan sisanya dihitung sebagai iuran. Mulai Oktober 2026, pemasukan iuran dicatat di bulan iurannya (bukan tanggal bayar) dan pengeluaran di bulan pembebanannya.</p>` : ''}
       ${adm ? `<div class="panel" style="margin-top:18px"><h3>Saldo per dompet (saat ini)</h3><div class="table-wrap"><table><tbody>
         ${S.d.dompet.map(w => `<tr><td>${esc(w.nama)} <span class="badge">${w.jenis}</span></td><td class="num">${rp(saldo(w.id))}</td></tr>`).join('')}
       </tbody></table></div></div>` : ''}`;
@@ -371,14 +375,15 @@
         data: {
           labels: shown.map(r => BLN[+r.ym.slice(5, 7) - 1]),
           datasets: [
-            { label: 'Pemasukan', data: shown.map(r => r.masuk), backgroundColor: cssVar('--ok'), borderRadius: 4 },
-            { label: 'Pengeluaran', data: shown.map(r => r.keluar), backgroundColor: cssVar('--bad'), borderRadius: 4 },
+            { label: 'Pemasukan iuran', data: shown.map(r => r.iuran), backgroundColor: cssVar('--ok'), stack: 'masuk' },
+            { label: 'Pemasukan non-iuran', data: shown.map(r => r.non), backgroundColor: cssVar('--ok-2'), stack: 'masuk' },
+            { label: 'Pengeluaran', data: shown.map(r => r.keluar), backgroundColor: cssVar('--bad'), borderRadius: 4, stack: 'keluar' },
           ],
         },
         options: {
           maintainAspectRatio: false,
           plugins: { tooltip: { callbacks: { label: c => `${c.dataset.label}: ${rp(c.raw)}` } }, legend: { labels: { color: cssVar('--text') } } },
-          scales: { y: { ticks: { color: cssVar('--muted'), callback: v => (v / 1e6).toLocaleString('id-ID') + ' jt' }, grid: { color: cssVar('--border') } }, x: { ticks: { color: cssVar('--muted') }, grid: { display: false } } },
+          scales: { y: { stacked: true, ticks: { color: cssVar('--muted'), callback: v => (v / 1e6).toLocaleString('id-ID') + ' jt' }, grid: { color: cssVar('--border') } }, x: { stacked: true, ticks: { color: cssVar('--muted') }, grid: { display: false } } },
         },
       }));
     }
@@ -1817,9 +1822,9 @@
     // Hanya bulan yang sudah selesai (sebelum bulan ini), bulan terbaru di atas
     const ring = ringkasanTahun(y).filter(r => !r.future && r.ym < curYM()).reverse();
     const kasNow = y < +curYM().slice(0, 4) ? totalKas((y + 1) + '-01-01') : totalKas();
-    section(`Ringkasan bulan ${fmtBulan(y < +curYM().slice(0, 4) ? ymOf(y, 12) : ymAdd(curYM(), -1))}`, ['Bulan', 'Pemasukan', 'Pengeluaran', 'Selisih'],
-      ring.map(r => [fmtBulan(r.ym), right2(r.masuk), right2(r.keluar), right2(r.selisih)]),
-      { sub: `${y < +curYM().slice(0, 4) ? 'Kas akhir ' + y : 'Kas berjalan (saat ini)'} ${rp2(kasNow)}`, foot: [['Total', right2(sum(ring, r => r.masuk)), right2(sum(ring, r => r.keluar)), right2(sum(ring, r => r.selisih))]] });
+    section(`Ringkasan bulan ${fmtBulan(y < +curYM().slice(0, 4) ? ymOf(y, 12) : ymAdd(curYM(), -1))}`, ['Bulan', 'Pemasukan iuran', 'Pemasukan non-iuran', 'Pengeluaran', 'Selisih'],
+      ring.map(r => [fmtBulan(r.ym), right2(r.iuran), right2(r.non), right2(r.keluar), right2(r.selisih)]),
+      { sub: `${y < +curYM().slice(0, 4) ? 'Kas akhir ' + y : 'Kas berjalan (saat ini)'} ${rp2(kasNow)}`, foot: [['Total', right2(sum(ring, r => r.iuran)), right2(sum(ring, r => r.non)), right2(sum(ring, r => r.keluar)), right2(sum(ring, r => r.selisih))]] });
 
     // 2. Rekap bayar warga (lunas = hijau, sebagian = kuning, belum = abu-abu)
     const sym = { paid: '', partial: 'S', unpaid: '', future: '' };
@@ -1890,8 +1895,8 @@
     XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([['Tanggal', 'Tipe', 'Rumah', 'Bulan', 'Kategori', 'Mitra', 'Keterangan', 'Dompet', 'Dompet tujuan', 'Nilai'],
       ...tx.map(t => [t.tanggal, TIPE_LABEL[t.tipe], t.rumah_id ? rumahLabel(get('rumah', t.rumah_id)) : '', t.tipe === 'iuran' ? (S.iuranByTrx.get(t.id) || []).map(b => fmtBulan(b.bulan)).join(', ') : fmtBulan(t.bulan),
         (get('kategori', t.kategori_id) || {}).nama || '', (get('mitra', t.mitra_id) || {}).nama || '', t.keterangan || '', (get('dompet', t.dompet_id) || {}).nama || '', (get('dompet', t.dompet_tujuan_id) || {}).nama || '', t.nilai])]), 'Transaksi');
-    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([['Bulan', 'Pemasukan', 'Pengeluaran', 'Selisih', 'Saldo akhir'],
-      ...ringkasanTahun(y).map(r => [fmtBulan(r.ym), r.masuk, r.keluar, r.selisih, r.saldo])]), 'Ringkasan');
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([['Bulan', 'Pemasukan iuran', 'Pemasukan non-iuran', 'Pengeluaran', 'Selisih', 'Saldo akhir'],
+      ...ringkasanTahun(y).map(r => [fmtBulan(r.ym), r.iuran, r.non, r.keluar, r.selisih, r.saldo])]), 'Ringkasan');
     XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([['Rumah', 'IPL', ...ms.map(fmtBulan), 'Tunggakan (bln)', 'Total tunggakan'],
       ...S.d.rumah.map(r => { const tg = tunggakan(r); return [rumahLabel(r), r.ipl, ...ms.map(m => S.paid.get(r.id + '|' + m) || 0), tg.bulan.length, tg.total]; })]), 'Rekap Bayar');
     const pk = S.d.transaksi.filter(t => t.tipe === 'pengeluaran' && ms.includes(t.bulan || t.tanggal.slice(0, 7)));

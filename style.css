@@ -9,6 +9,7 @@
   --primary-ink: #ffffff;
   --primary-soft: #e3f1ec;
   --ok: #2e8b57;
+  --ok-2: #8fcfa8; /* non-iuran income in the chart, stacked on iuran */
   --ok-soft: #dff2e6;
   --bad: #c0392b;
   --bad-soft: #fbe3e0;
@@ -24,7 +25,7 @@
   :root:not([data-theme="light"]) {
     --bg: #12161c; --surface: #1a2028; --surface-2: #222a34; --text: #e6e9ee; --muted: #9aa3af;
     --border: #2d3540; --primary: #3fa98c; --primary-ink: #0b1612; --primary-soft: #1d3a32;
-    --ok: #4cc386; --ok-soft: #173627; --bad: #ef6b5b; --bad-soft: #3d1f1c; --warn: #e3a948; --warn-soft: #3b2f17;
+    --ok: #4cc386; --ok-2: #2a7d55; --ok-soft: #173627; --bad: #ef6b5b; --bad-soft: #3d1f1c; --warn: #e3a948; --warn-soft: #3b2f17;
     --future: #232a33; color-scheme: dark;
   }
 }
@@ -40,7 +41,7 @@ a.btn { text-decoration: none; display: inline-block; }
 :root[data-theme="dark"] {
     --bg: #12161c; --surface: #1a2028; --surface-2: #222a34; --text: #e6e9ee; --muted: #9aa3af;
     --border: #2d3540; --primary: #3fa98c; --primary-ink: #0b1612; --primary-soft: #1d3a32;
-    --ok: #4cc386; --ok-soft: #173627; --bad: #ef6b5b; --bad-soft: #3d1f1c; --warn: #e3a948; --warn-soft: #3b2f17;
+    --ok: #4cc386; --ok-2: #2a7d55; --ok-soft: #173627; --bad: #ef6b5b; --bad-soft: #3d1f1c; --warn: #e3a948; --warn-soft: #3b2f17;
     --future: #232a33; color-scheme: dark;
 }
 
